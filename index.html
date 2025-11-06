@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PDF / DOCX Viewer</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 16px; background:#f6f8fa; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    h1 { font-size:1.25rem; margin:0; }
+    .controls { margin: 12px 0; }
+    button { padding:8px 12px; margin-right:8px; cursor:pointer; }
+    #viewer { border: 1px solid #d0d7de; background: white; min-height: 60vh; }
+    .info { margin-top:8px; color:#333; font-size:0.95rem; }
+    .error { color: #b00020; }
+  </style>
+  <!-- docx-preview (only used if opening DOCX) -->
+  <script src="https://cdn.jsdelivr.net/npm/docx-preview@0.1.21/dist/docx-preview.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Display document: <span id="currentFile">ilovepdf_merged (2).pdf</span></h1>
+      <div>
+        <small>Files in this folder: <strong>ilovepdf_merged (2).pdf</strong>, <strong>ilovepdf_merged (2).docx</strong></small>
+      </div>
+    </header>
+
+    <div class="controls">
+      <button id="showPdf">Show PDF</button>
+      <button id="showDocx">Show DOCX</button>
+      <button id="openNewTab">Open current in new tab</button>
+    </div>
+
+    <div id="viewer">
+      <!-- viewer content injected here -->
+      <div style="padding:20px; color:#666;">Choose "Show PDF" to display <em>ilovepdf_merged (2).pdf</em> in the viewer.</div>
+    </div>
+
+    <div class="info" id="status"></div>
+  </div>
+
+  <script>
+    // Filenames (relative to this HTML file)
+    const pdfPath = 'ilovepdf_merged (2).pdf';
+    const docxPath = 'ilovepdf_merged (2).docx';
+
+    const viewer = document.getElementById('viewer');
+    const statusEl = document.getElementById('status');
+    const currentFileEl = document.getElementById('currentFile');
+
+    function setStatus(msg, isError) {
+      statusEl.innerHTML = isError ? `<span class="error">${msg}</span>` : msg;
+    }
+
+    // Utility to safely encode the URI while keeping slashes
+    function encodePath(path) {
+      // encodeURI preserves characters like : / ? # & but encodes spaces
+      return encodeURI(path);
+    }
+
+    function showPDF() {
+      const src = encodePath(pdfPath);
+      currentFileEl.textContent = pdfPath;
+      // Use iframe to embed the PDF. Many browsers have built-in PDF viewers.
+      viewer.innerHTML = `\n        <iframe src="${src}" style="width:100%;height:80vh;border:0;" title="PDF viewer"></iframe>\n        <div style="padding:10px;background:#fff;border-top:1px solid #eee;"><a href="${src}" target="_blank" rel="noopener">Open PDF in a new tab</a></div>\n      `;
+      setStatus('Embedded PDF. If it does not appear, try "Open PDF in a new tab" or run a local web server.');
+      console.log('PDF src set to', src);
+    }
+
+    async function showDOCX() {
+      currentFileEl.textContent = docxPath;
+      viewer.innerHTML = '<div style="padding:20px;color:#666;">Rendering DOCX... (requires docx-preview)</div>';
+      setStatus('Fetching DOCX...');
+      try {
+        const res = await fetch(encodePath(docxPath));
+        console.log('DOCX fetch status:', res.status);
+        if (!res.ok) throw new Error('Failed to fetch DOCX: HTTP ' + res.status);
+        const arrayBuffer = await res.arrayBuffer();
+        // Clear viewer and render into it
+        viewer.innerHTML = '';
+        const target = document.createElement('div');
+        viewer.appendChild(target);
+        await docx.renderAsync(arrayBuffer, target);
+        setStatus('DOCX rendered successfully.');
+      } catch (err) {
+        console.error('Error rendering DOCX:', err);
+        setStatus('Error rendering DOCX: ' + err.message, true);
+        viewer.innerHTML = `<div style="padding:20px;color:#b00020;">Error rendering DOCX: ${err.message}<br>Check the browser console (F12) for details.</div>`;
+      }
+    }
+
+    // Buttons
+    document.getElementById('showPdf').addEventListener('click', showPDF);
+    document.getElementById('showDocx').addEventListener('click', showDOCX);
+    document.getElementById('openNewTab').addEventListener('click', () => {
+      // Open currently displayed file in a new tab.
+      const current = currentFileEl.textContent || pdfPath;
+      window.open(encodePath(current), '_blank', 'noopener');
+    });
+
+    // Auto-show PDF on load (per your request)
+    window.addEventListener('load', () => {
+      try { showPDF(); } catch (e) { console.error(e); }
+    });
+
+    // Helpful note about local file access
+    setStatus('Ready. If the PDF or DOCX does not load, open the browser console for details and consider serving the folder over HTTP (see instructions below).');
+  </script>
+
+  <hr />
+  <div style="max-width:1100px;margin:0 auto;padding:8px 16px;color:#555;font-size:0.9rem;">
+    <strong>Run a local server (recommended)</strong>
+    <p>If files fail to load due to browser restrictions when opening this page with the <code>file://</code> protocol, run a simple local HTTP server in the folder. In PowerShell (Windows) you can run:</p>
+    <pre style="background:#efefef;padding:8px;border-radius:4px;">python -m http.server 8000</pre>
+    <p>Then open <a href="http://localhost:8000/" target="_blank">http://localhost:8000/</a> and click <code>index.html</code>.</p>
+  </div>
+</body>
+</html>
